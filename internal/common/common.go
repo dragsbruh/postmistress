@@ -10,7 +10,7 @@ import (
 	"github.com/gorilla/websocket"
 )
 
-func WebsocketToWriter(ws *websocket.Conn, tcp io.Writer) error {
+func WebsocketToWriter(ws *websocket.Conn, writer io.Writer) error {
 	for {
 		_, msg, err := ws.ReadMessage()
 		if err != nil {
@@ -22,10 +22,10 @@ func WebsocketToWriter(ws *websocket.Conn, tcp io.Writer) error {
 
 		written := 0
 		for written < len(msg) {
-			n, err := tcp.Write(msg[written:])
+			n, err := writer.Write(msg[written:])
 			if err != nil {
 				if !isNormalCloseIsh(err) {
-					return fmt.Errorf("error writing to tcp: %w", err)
+					return fmt.Errorf("error writing to writer: %w", err)
 				}
 				return nil
 			}
@@ -34,13 +34,13 @@ func WebsocketToWriter(ws *websocket.Conn, tcp io.Writer) error {
 	}
 }
 
-func ReaderToWebsocket(tcp io.Reader, ws *websocket.Conn) error {
+func ReaderToWebsocket(reader io.Reader, ws *websocket.Conn) error {
 	buf := make([]byte, 4096)
 	for {
-		n, err := tcp.Read(buf)
+		n, err := reader.Read(buf)
 		if err != nil {
 			if !isNormalCloseIsh(err) {
-				return fmt.Errorf("error reading from tcp: %w", err)
+				return fmt.Errorf("error reading from reader: %w", err)
 			}
 			return nil
 		}

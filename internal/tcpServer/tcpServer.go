@@ -1,26 +1,22 @@
-package server
+package tcpServer
 
 import (
 	"context"
 	"fmt"
 	"net"
 	"net/http"
-	"sync"
 
 	"github.com/dragsbruh/postmistress/internal/common"
 	"github.com/gorilla/websocket"
 	"github.com/rs/zerolog/log"
 )
 
-func Start(ctx context.Context, wg *sync.WaitGroup, bindAddress, websocketAddress, authString string) error {
-	defer wg.Done()
-
+func Start(ctx context.Context, bindAddress, websocketAddress, authString string) error {
 	listener, err := net.Listen("tcp", bindAddress)
 	if err != nil {
-		log.Err(err).Msg("error listening on bind address")
-		return fmt.Errorf("listen on bind address: %w", err)
+		return fmt.Errorf("listen on tcp address: %w", err)
 	}
-	log.Info().Str("address", bindAddress).Msg("mail listener listening on bind address")
+	log.Info().Str("address", bindAddress).Msg("tcp listener listening on tcp address")
 
 	go func() {
 		for {
@@ -32,7 +28,7 @@ func Start(ctx context.Context, wg *sync.WaitGroup, bindAddress, websocketAddres
 				default:
 				}
 
-				log.Err(err).Msg("error accepting connection")
+				log.Err(err).Msg("error accepting tcp connection")
 				continue
 			}
 
@@ -41,26 +37,28 @@ func Start(ctx context.Context, wg *sync.WaitGroup, bindAddress, websocketAddres
 	}()
 
 	<-ctx.Done()
+	log.Info().Msg("context cancelled, shutting down tcp server")
 
 	if err := listener.Close(); err != nil {
-		log.Err(err).Msg("error closing mail listener")
+		log.Err(err).Msg("error closing tcp server")
 	} else {
-		log.Info().Msg("mail server closed successfully")
+		log.Info().Msg("tcp server closed successfully")
 	}
 
 	return nil
 }
 
-func handleClient(parent context.Context, tcp net.Conn, websocketAddress, authString string) {
-	ctx, cancel := context.WithCancel(parent)
-	defer cancel()
+func handleClient(parentCtx context.Context, tcp net.Conn, websocketAddress, authString string) {
 	defer tcp.Close()
+
+	ctx, cancel := context.WithCancel(parentCtx)
+	defer cancel()
 
 	ws, _, err := websocket.DefaultDialer.Dial(websocketAddress, http.Header(map[string][]string{
 		"Authorization": {authString},
 	}))
 	if err != nil {
-		log.Err(err).Msg("error connecting to downstream websocket to forward incoming connection")
+		log.Err(err).Msg("error connecting to downstream websocket to forward tcp incoming connection")
 		return
 	}
 	defer ws.Close()
@@ -75,7 +73,7 @@ func handleClient(parent context.Context, tcp net.Conn, websocketAddress, authSt
 	go func() {
 		defer cancel()
 		if err := common.WebsocketToWriter(ws, tcp); err != nil {
-			log.Err(err).Msg("error writing to reader")
+			log.Err(err).Msg("error writing to tcp")
 		}
 	}()
 
